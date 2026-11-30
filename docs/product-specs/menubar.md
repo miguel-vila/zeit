@@ -114,3 +114,5 @@ All settings tabs mirror what was configured during onboarding and can be change
 ## Data Refresh
 
 The menubar refreshes its data (stats, objectives, tracking state, newest entry) every 60 seconds via a timer. This keeps the displayed information in sync with the background tracker. The power source is read on that same tick, so unplugging takes up to a minute to show.
+
+Pausing and resuming do not wait for that tick. The data directory is watched, so a pause made outside the app — `zeit service stop` in a shell, a key on a StreamDock — refreshes the menubar as soon as the stop flag is written or removed. The timer still carries the schedule and the power source, which turn with the clock and announce nothing.

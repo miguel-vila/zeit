@@ -126,7 +126,7 @@ struct MenubarFeature {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date) var date
 
-    private enum CancelID { case timer }
+    private enum CancelID { case timer, pauseObserver }
 
     var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -144,6 +144,7 @@ struct MenubarFeature {
                 return .merge(
                     .send(.refreshData),
                     startRefreshTimer(),
+                    startPauseObserver(),
                     .run { send in
                         let allDownloaded = await modelClient.allModelsDownloaded()
                         await send(.modelsCheckCompleted(allDownloaded: allDownloaded))
@@ -576,6 +577,17 @@ struct MenubarFeature {
     }
 
     // MARK: - Helpers
+
+    /// Reads the state the moment tracking is paused or resumed somewhere
+    /// else, rather than at the next tick of the timer below.
+    private func startPauseObserver() -> Effect<Action> {
+        .run { send in
+            for await _ in tracking.pauseChanges() {
+                await send(.refreshTick)
+            }
+        }
+        .cancellable(id: CancelID.pauseObserver)
+    }
 
     private func startRefreshTimer() -> Effect<Action> {
         .run { send in
