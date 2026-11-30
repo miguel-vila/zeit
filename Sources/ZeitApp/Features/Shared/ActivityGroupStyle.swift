@@ -6,8 +6,8 @@ extension ActivityGroup {
     /// Colour of this group's section, bars and dots.
     var color: Color {
         switch self {
-        case .work: return Color(red: 0.2, green: 0.7, blue: 0.6)
-        case .personalProjects: return Color(red: 0.95, green: 0.62, blue: 0.2)
+        case .work: return Color(red: 0.95, green: 0.62, blue: 0.2)
+        case .personalProjects: return Color(red: 0.2, green: 0.7, blue: 0.6)
         case .personal: return Color(red: 0.6, green: 0.4, blue: 0.8)
         }
     }
