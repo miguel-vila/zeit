@@ -53,7 +53,7 @@ Validation rules:
 - Maximum 30 total types (to stay within LLM token limits)
 - Names: 1-50 characters, must be unique
 - Descriptions: 1-200 characters
-- "idle" is a reserved name
+- "idle" is a reserved name, used by idle observations
 
 The user can reset to defaults at any time.
 

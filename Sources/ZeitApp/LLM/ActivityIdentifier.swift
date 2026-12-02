@@ -180,7 +180,9 @@ final class ActivityIdentifier: @unchecked Sendable {
 
     /// Build a JSON schema dynamically from the configured activity types.
     private static func classificationSchema(for types: [ActivityType]) -> [String: Any] {
-        let validActivities = types.map(\.id) + ["idle"]
+        // Idle is not offered: it is a reading of the HID timer taken before
+        // any capture, so a model looking at a screenshot cannot observe it.
+        let validActivities = types.map(\.id)
         return [
             "type": "object",
             "properties": [
@@ -297,9 +299,7 @@ struct IdentificationResult {
     func toActivityEntry(device: String) -> ActivityEntry {
         ActivityEntry(
             timestamp: ISO8601DateFormatter().string(from: capturedAt),
-            activity: activity,
-            reasoning: reasoning,
-            description: description,
+            observation: .classified(activity, reasoning: reasoning, description: description),
             device: device
         )
     }

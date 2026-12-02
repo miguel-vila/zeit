@@ -26,7 +26,8 @@ Each activity type has:
 | Description | Context for the LLM (e.g. "Writing code, using IDEs") | Non-empty, max 200 characters |
 | Group | `work`, `personal_projects` or `personal` | — |
 
-The name "idle" is reserved for system use. Maximum 30 total types.
+The name "idle" is reserved: it is the name an idle observation is stored
+and listed under, so no activity type may answer to it. Maximum 30 total types.
 
 ### Suggestions versus the selected set
 
@@ -92,6 +93,6 @@ Changes to activity types take effect on the next tracking iteration.
 - Names must be unique across all groups
 - At least 1 type overall; no individual group has to be populated
 - Maximum 30 total types
-- "idle" is reserved and cannot be used as a type name
+- "idle" is reserved for idle observations and cannot be used as a type name
 
 These rules are enforced in both the UI and CLI.

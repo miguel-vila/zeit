@@ -61,10 +61,10 @@ Vision model (e.g. qwen3-vl:4b)       → text description of screenshots
 Fetch activity types from DB           → dynamic prompt construction
 Text model (e.g. qwen3:8b)            → structured JSON classification
     ↓
-Parse → ActivityEntry → Save to SQLite
+Parse → ActivityEntry (classified observation) → Save to SQLite
 ```
 
-`TrackingTick.decide` is the single gate: it holds a tick off when the moment is outside the schedule, when the stop flag exists, when the machine is on battery and `tracking.skip_on_battery` is on, or when the configured cadence has not elapsed since the newest entry. The reason goes to the tracker log, and `zeit doctor` reports the same decision without acting on it. An idle system (IOKit HIDIdleTime > threshold) still records an idle entry.
+`TrackingTick.decide` is the single gate: it holds a tick off when the moment is outside the schedule, when the stop flag exists, when the machine is on battery and `tracking.skip_on_battery` is on, or when the configured cadence has not elapsed since the newest entry. The reason goes to the tracker log, and `zeit doctor` reports the same decision without acting on it. An idle system (IOKit HIDIdleTime past the threshold) still records an entry, carrying the reading rather than a classification.
 
 The menubar reads that same decision rather than re-deriving one. The cadence is the only gate that needs the database, so `TrackingTick.decideWithoutCadence` answers the other three on their own and `TrackingState.from` turns the answer into what the icon and the popover show. A status built from the schedule and the stop flag alone cannot see a battery hold, and reported one as "Tracking active" for a whole afternoon.
 
@@ -94,6 +94,12 @@ All components read and write to the same SQLite database and YAML configuration
 Activities are stored one row per day, keyed `YYYY-MM-DD`. `DayAttribution` (`Sources/ZeitApp/Core/DayAttribution.swift`) is the only place that key is computed: an entry belongs to the day that started at `tracking.day_start_hour` local time, so `4` keeps a session that runs past midnight on the day it began. The default `0` is the calendar day. The write path attributes an entry by its own timestamp and every read — the menubar, `zeit view today`, `zeit stats` — resolves "today" the same way, so storage and views cannot disagree about where a late entry landed.
 
 A day's entries live as a JSON array inside the row, so an optional field on `ActivityEntry` needs no migration: an absent key decodes as `nil`. `device` is such a field — the machine that produced the entry, from `device.name` or this machine's name, stamped at capture. It exists so two machines' data stays separable if it is ever exported and merged; nothing reads it across machines, and there is no device table and no sync.
+
+Each entry carries a `TickObservation` (`Sources/ZeitApp/Models/Activity.swift`): either a classification, with the reasoning and description behind it, or an idle reading. Idle was once an `Activity` like any other, which let the classifier answer `idle` with no reading behind it and left every consumer filtering idle out by name. As a case it cannot be counted, grouped or offered to a model by accident, and `entry.activity` is an `Optional` that an idle tick simply drops out of.
+
+Because the shape lives inside the JSON rather than in the schema, changing it needs no schema migration — only a decoder that reads the old shape too, which `ActivityEntry` does. What does need a migration is the *stored* shape: appending to a day re-encodes that whole day, so days would convert themselves one at a time as each was next written to, and the legacy decoding would never end. The `entry-observation` migration converts every row at once so the stored shape is uniform, and leaves any row it cannot decode exactly as it is.
+
+That same read-modify-write is why an undecodable day fails the append instead of reading as an empty one: treating it as empty replaced a whole day's entries with the single entry being written.
 
 ## How Components Connect
 

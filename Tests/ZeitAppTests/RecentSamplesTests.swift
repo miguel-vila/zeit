@@ -80,17 +80,20 @@ struct RecentSamplesTests {
         #expect(samples.map(\.isKnownType) == [false])
     }
 
-    /// `idle` is written by the tracker, not chosen from the catalog, so it is
-    /// never reported as a type the catalog has lost.
+    /// An idle tick names no type, so it is never reported as a type the
+    /// catalog has lost — and it is listed under `idle` all the same.
     @Test
-    func idleIsAlwaysAKnownType() {
-        let samples = RecentSamples.from(
-            entries: [entry(0, .idle)],
-            knownTypeIDs: [],
-            limit: 20
+    func idleNamesNoTypeAndIsAlwaysKnown() {
+        let idle = ActivityEntry(
+            timestamp: ISO8601DateFormatter().string(from: start),
+            observation: .idle(seconds: 600),
+            device: "Work MBP"
         )
 
+        let samples = RecentSamples.from(entries: [idle], knownTypeIDs: [], limit: 20)
+
         #expect(samples.map(\.isKnownType) == [true])
+        #expect(samples.map(\.observation.label) == ["idle"])
     }
 
     /// An entry whose timestamp cannot be parsed has no place on a timeline,

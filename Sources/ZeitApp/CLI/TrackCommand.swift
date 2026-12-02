@@ -29,7 +29,7 @@ struct TrackCommand: AsyncParsableCommand {
         let shouldForce = force
         #endif
 
-        // Loaded once, so the idle entry and a classified one are stamped
+        // Loaded once, so an idle entry and a classified one are stamped
         // with the same device name.
         let config = ZeitConfig.load()
 
@@ -43,14 +43,11 @@ struct TrackCommand: AsyncParsableCommand {
         }
 
         // 2. Check idle
-        if let idleTime = IdleDetection.getIdleTimeSeconds(), idleTime > 300 {
-            let seconds = Int(idleTime)
-            TrackerLog.write("System idle for \(seconds) seconds, recording idle activity")
+        if let idleSeconds = IdleDetection.idleSeconds {
+            TrackerLog.write("System idle for \(idleSeconds) seconds, recording idle activity")
             let entry = ActivityEntry(
                 timestamp: ISO8601DateFormatter().string(from: Date()),
-                activity: .idle,
-                reasoning: nil,
-                description: "System idle for \(seconds) seconds",
+                observation: .idle(seconds: idleSeconds),
                 device: config.device.name
             )
             let db = try DatabaseHelper()

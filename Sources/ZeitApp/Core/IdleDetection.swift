@@ -51,12 +51,24 @@ enum IdleDetection {
         return Double(idleTimeNS) / 1_000_000_000.0
     }
 
-    /// Check if the system is considered idle
-    /// - Parameter threshold: Idle threshold in seconds (default: 300 = 5 minutes)
-    static func isSystemIdle(threshold: Double = 300) -> Bool {
-        guard let idleTime = getIdleTimeSeconds() else {
-            return false
+    /// How long input must have been idle for a tick to record idle instead
+    /// of capturing the screen.
+    static let thresholdSeconds: Double = 300
+
+    /// The reading when input has been idle past `thresholdSeconds`, or `nil`
+    /// when the machine is in use.
+    ///
+    /// One call answers both questions a tick asks — whether to capture at
+    /// all, and what to record if not — so the threshold cannot be applied in
+    /// one place and the reading taken in another.
+    ///
+    /// A reading that cannot be taken reads as in use, so a machine whose HID
+    /// timer is unreadable is still captured and classified rather than
+    /// recorded as idle it was never known to be.
+    static var idleSeconds: Int? {
+        guard let idleTime = getIdleTimeSeconds(), idleTime > thresholdSeconds else {
+            return nil
         }
-        return idleTime > threshold
+        return Int(idleTime)
     }
 }

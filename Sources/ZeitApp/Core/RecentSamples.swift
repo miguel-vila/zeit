@@ -2,18 +2,18 @@ import Foundation
 
 /// One stored entry, read back as evidence of what the tracker did.
 ///
-/// The stored entry says what was classified; this says how it sits among its
+/// The stored entry says what was observed; this says how it sits among its
 /// neighbours — how long since the one before it, and whether the catalog still
 /// defines the type it names. Both are things no single entry can answer.
 struct TrackingSample: Equatable, Sendable {
     let timestamp: Date
-    let activity: Activity
+    let observation: TickObservation
 
-    /// Whether `activity` is a type the catalog still defines.
+    /// Whether this observation names a type the catalog still defines.
     ///
-    /// An entry stores only the type's ID, so an ID the catalog has lost — a
-    /// type deleted or renamed, or one the model invented — reads as
-    /// unclassified wherever it is shown. `idle` is not a catalog type and is
+    /// A classified entry stores only the type's ID, so an ID the catalog has
+    /// lost — a type deleted or renamed, or one the model invented — reads as
+    /// unclassified wherever it is shown. An idle tick names no type and is
     /// always known.
     let isKnownType: Bool
 
@@ -31,10 +31,6 @@ struct TrackingSample: Equatable, Sendable {
 /// Kept apart from the database and the CLI so the window, the gaps and the
 /// catalog resolution can be exercised on plain entries.
 enum RecentSamples {
-    /// `idle` is recorded by the tracker itself rather than chosen from the
-    /// catalog, so it is never reported as an unknown type.
-    static let systemActivities: Set<Activity> = [.idle]
-
     /// The newest `limit` entries as samples, newest first.
     ///
     /// Entries may arrive in any order and from any day: they are sorted by
@@ -57,9 +53,8 @@ enum RecentSamples {
             let (timestamp, entry) = pair
             return TrackingSample(
                 timestamp: timestamp,
-                activity: entry.activity,
-                isKnownType: systemActivities.contains(entry.activity)
-                    || knownTypeIDs.contains(entry.activity.rawValue),
+                observation: entry.observation,
+                isKnownType: entry.activity.map { knownTypeIDs.contains($0.rawValue) } ?? true,
                 device: entry.device,
                 sincePrevious: index > 0
                     ? timestamp.timeIntervalSince(dated[index - 1].0)

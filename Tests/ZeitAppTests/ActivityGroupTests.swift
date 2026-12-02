@@ -140,6 +140,13 @@ struct ActivityBreakdownGroupTests {
         )
     }
 
+    private func idleEntry(at minute: Int) -> ActivityEntry {
+        ActivityEntry(
+            timestamp: String(format: "2026-01-01T10:%02d:00Z", minute),
+            observation: .idle(seconds: 600)
+        )
+    }
+
     private let types: [ActivityType] = [
         ActivityType(id: "work_coding", name: "Work Coding", description: "d", group: .work),
         ActivityType(
@@ -186,22 +193,36 @@ struct ActivityBreakdownGroupTests {
         #expect(unclassifiedShare(in: stats) == 0.0)
     }
 
+    /// An idle tick observed no activity, so it is absent from the breakdown
+    /// rather than present with no group — and it does not dilute the shares of
+    /// the activities that were classified.
     @Test
-    func idle_hasNoGroup_andIsNotUnclassified() {
+    func idle_staysOutOfTheBreakdown() {
         let activities = [
             entry(.workCoding, at: 0),
-            entry(.idle, at: 1),
+            idleEntry(at: 1),
         ]
 
-        let stats = computeActivityBreakdown(
-            from: activities, activityTypes: types, includeIdle: true
-        )
-        let idle = stats.first { $0.activity == .idle }
+        let stats = computeActivityBreakdown(from: activities, activityTypes: types)
 
-        #expect(idle?.group == nil)
-        #expect(idle?.groupLabel == "Idle")
-        #expect(idleShare(in: stats) == 50.0)
+        #expect(stats.map(\.activity) == [.workCoding])
+        #expect(share(of: .work, in: stats) == 100.0)
         #expect(unclassifiedShare(in: stats) == 0.0)
+    }
+
+    /// How much of a day went idle is a share of every entry, which is a
+    /// different denominator from the group shares.
+    @Test
+    func idleShare_isMeasuredOverEveryEntry() {
+        let activities = [
+            entry(.workCoding, at: 0),
+            idleEntry(at: 1),
+            idleEntry(at: 2),
+            idleEntry(at: 3),
+        ]
+
+        #expect(idleShare(in: activities) == 75.0)
+        #expect(idleShare(in: []) == 0.0)
     }
 }
 

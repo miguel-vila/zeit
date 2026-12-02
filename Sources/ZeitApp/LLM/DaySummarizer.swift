@@ -25,19 +25,19 @@ struct DaySummarizer: Sendable {
     /// - Parameters:
     ///   - activities: All activity entries for the day.
     ///   - objectives: Optional day objectives.
-    /// - Returns: A `DaySummary`, or `nil` if there are no non-idle activities.
+    /// - Returns: A `DaySummary`, or `nil` if nothing was classified.
     func summarize(
         activities: [ActivityEntry],
         objectives: DayObjectives? = nil,
         activityTypes: [ActivityType] = ActivityCatalog.starterSet
     ) async throws -> DaySummary? {
-        let nonIdle = activities.filter { $0.activity != .idle }
+        let classified = activities.filter { !$0.isIdle }
 
-        guard !nonIdle.isEmpty else {
+        guard !classified.isEmpty else {
             return nil
         }
 
-        logger.info("Starting summarization with \(nonIdle.count) non-idle activities")
+        logger.info("Starting summarization with \(classified.count) classified activities")
 
         // Build condensed summary with grouped activities
         let condensed = buildCondensedSummary(from: activities, activityTypes: activityTypes)
@@ -83,8 +83,10 @@ struct DaySummarizer: Sendable {
         let parsed = try parseSummaryResponse(responseText)
 
         let isoFormatter = ISO8601DateFormatter()
-        let startTime = isoFormatter.date(from: nonIdle[0].timestamp) ?? Date()
-        let endTime = isoFormatter.date(from: nonIdle[nonIdle.count - 1].timestamp) ?? Date()
+        let startTime = isoFormatter.date(from: classified[0].timestamp) ?? Date()
+        let endTime = isoFormatter.date(
+            from: classified[classified.count - 1].timestamp
+        ) ?? Date()
 
         logger.debug("Day summary generated")
         return DaySummary(

@@ -235,7 +235,7 @@ struct DoctorCommand: AsyncParsableCommand {
             recentSamples: samples.map { sample in
                 Sample(
                     timestamp: formatter.string(from: sample.timestamp),
-                    activity: sample.activity.rawValue,
+                    activity: sample.observation.label,
                     knownType: sample.isKnownType,
                     device: sample.device,
                     sincePreviousSeconds: sample.sincePrevious.map { Int($0.rounded()) }
@@ -297,7 +297,7 @@ struct DoctorCommand: AsyncParsableCommand {
             print(
                 "  \(formatter.string(from: sample.timestamp))"
                     + "  \(gap.padded(to: 7))"
-                    + "  \(sample.activity.rawValue.padded(to: 26))"
+                    + "  \(sample.observation.label.padded(to: 26))"
                     + "\(sample.device ?? "unknown device")\(unknown)"
             )
         }

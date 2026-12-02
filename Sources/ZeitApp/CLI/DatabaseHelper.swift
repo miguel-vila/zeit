@@ -136,9 +136,14 @@ final class DatabaseHelper: @unchecked Sendable {
                 sql: "SELECT activities FROM daily_activities WHERE date = ?",
                 arguments: [today]
             ) {
-                // Append to existing activities
+                // Append to existing activities.
+                //
+                // A day that cannot be decoded fails the write: the append
+                // rewrites the whole array, so treating an unreadable day as an
+                // empty one would replace its entries with this single entry.
+                // Losing one tick is recoverable, losing a day is not.
                 let activitiesJson: String = row["activities"]
-                var activities = (try? self.parseActivities(from: activitiesJson)) ?? []
+                var activities = try self.parseActivities(from: activitiesJson)
                 activities.append(entry)
 
                 let newJson = try self.encodeActivities(activities)

@@ -53,13 +53,30 @@ struct ActivityStatSectionTests {
         #expect(unclassified?.title == "Unclassified")
     }
 
-    /// Idle is not a group, and in particular is not Unclassified.
+    /// Idle is not a group, and in particular is not Unclassified. It cannot
+    /// reach a section at all now that it is not an activity, so the check runs
+    /// from the entries a day holds rather than from hand-built stats.
     @Test
     func sections_leaveIdleOut() {
-        let sections = groupSections(in: [stat("work_coding", .work), stat("idle", nil)])
+        let entries = [
+            ActivityEntry(timestamp: "2026-01-01T10:00:00Z", activity: .workCoding),
+            ActivityEntry(timestamp: "2026-01-01T10:01:00Z", observation: .idle(seconds: 600)),
+        ]
+
+        let sections = groupSections(
+            in: computeActivityBreakdown(
+                from: entries,
+                activityTypes: [
+                    ActivityType(
+                        id: "work_coding", name: "Work Coding",
+                        description: "d", group: .work
+                    )
+                ]
+            )
+        )
 
         #expect(sections.map(\.group) == [.work])
-        #expect(!sections.flatMap(\.stats).contains { $0.isIdle })
+        #expect(sections.flatMap(\.stats).map(\.activity) == [.workCoding])
     }
 
     @Test

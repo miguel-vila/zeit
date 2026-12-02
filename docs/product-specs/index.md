@@ -13,7 +13,7 @@ Automatic, private, on-device activity tracking. No data leaves the machine (whe
 - Detects which screen has focus and which app is frontmost
 - Runs a two-stage LLM pipeline: vision model describes the screenshot, text model classifies the activity
 - Supports customizable activity categories (work and personal)
-- Auto-detects idle state via IOKit (skips capture when idle)
+- Auto-detects idle state via IOKit: an idle tick records the reading instead of capturing, and counts as no activity
 - Respects configured work hours and work days
 
 ### Menubar App

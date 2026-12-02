@@ -124,15 +124,22 @@ struct MenubarPrimaryGroupTests {
         )
     }
 
+    private func idleEntry(at minute: Int) -> ActivityEntry {
+        ActivityEntry(
+            timestamp: String(format: "2026-01-01T10:%02d:00Z", minute),
+            observation: .idle(seconds: 600)
+        )
+    }
+
     /// Four work entries, three project entries, one personal entry and one idle
-    /// entry: 50/37.5/12.5 over the eight that are not idle. No two groups share
-    /// a share, so the breakdown's order is deterministic.
+    /// tick: 50/37.5/12.5 over the eight that were classified. No two groups
+    /// share a share, so the breakdown's order is deterministic.
     private var record: DayRecord {
         DayRecord(
             date: "2026-01-01",
             activities: (0..<4).map { entry("work_coding", at: $0) }
                 + (4..<7).map { entry("project_coding", at: $0) }
-                + [entry("social_media", at: 7), entry("idle", at: 8)]
+                + [entry("social_media", at: 7), idleEntry(at: 8)]
         )
     }
 
@@ -153,7 +160,7 @@ struct MenubarPrimaryGroupTests {
         ) {
             $0.trackingState = .active
             $0.primaryGroup = primaryGroup
-            $0.totalActivities = record.count
+            $0.totalActivities = record.classified.count
             $0.todayStats = computeActivityBreakdown(
                 from: record.activities, activityTypes: types
             )
@@ -187,8 +194,9 @@ struct MenubarPrimaryGroupTests {
 
         #expect(total == 100.0)
         #expect(store.state.unclassifiedPercentage == 0.0)
-        // The idle entry is still counted as tracked activity.
-        #expect(store.state.totalActivities == 9)
+        // The count shown beside the breakdown shares its denominator, so the
+        // idle tick is not in it either.
+        #expect(store.state.totalActivities == 8)
     }
 
     /// The popover lists every group, not only the primary one.

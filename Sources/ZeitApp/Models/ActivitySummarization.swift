@@ -21,28 +21,38 @@ struct CondensedActivitySummary: Equatable, Sendable {
     let condensedEntryCount: Int
 }
 
-/// Group consecutive activities of the same type (excluding idle).
+/// Group consecutive entries of the same activity into runs.
+///
+/// Idle ticks observed no activity, so they take no part in a run. They do not
+/// break one either: a run spans the idle ticks that fall inside it, and its
+/// duration counts only the entries that were classified.
 ///
 /// - Parameter entries: List of `ActivityEntry`, expected to be chronologically ordered.
 /// - Returns: List of `ActivityRun`, one per consecutive sequence of same activity type.
 func groupConsecutiveActivities(from entries: [ActivityEntry]) -> [ActivityRun] {
-    let nonIdle = entries.filter { $0.activity != .idle }
-    guard let first = nonIdle.first else { return [] }
-
     var runs: [ActivityRun] = []
-    var currentEntries: [ActivityEntry] = [first]
+    var runActivity: Activity?
+    var runEntries: [ActivityEntry] = []
 
-    for entry in nonIdle.dropFirst() {
-        if entry.activity == currentEntries[0].activity {
-            currentEntries.append(entry)
-        } else {
-            runs.append(createRun(from: currentEntries))
-            currentEntries = [entry]
+    for entry in entries {
+        guard let activity = entry.activity else { continue }
+
+        if activity == runActivity {
+            runEntries.append(entry)
+            continue
         }
+
+        if let runActivity {
+            runs.append(createRun(activity: runActivity, entries: runEntries))
+        }
+        runActivity = activity
+        runEntries = [entry]
     }
 
-    // Don't forget the last group
-    runs.append(createRun(from: currentEntries))
+    if let runActivity {
+        runs.append(createRun(activity: runActivity, entries: runEntries))
+    }
+
     return runs
 }
 
@@ -56,19 +66,19 @@ func buildCondensedSummary(
     from entries: [ActivityEntry],
     activityTypes: [ActivityType] = ActivityCatalog.starterSet
 ) -> CondensedActivitySummary {
-    let nonIdle = entries.filter { $0.activity != .idle }
+    let classifiedCount = entries.compactMap(\.activity).count
     let runs = groupConsecutiveActivities(from: entries)
-    logger.info("Grouped \(nonIdle.count) activities into \(runs.count) runs")
+    logger.info("Grouped \(classifiedCount) activities into \(runs.count) runs")
 
     let percentageBreakdown = computeActivityBreakdown(
-        from: entries, activityTypes: activityTypes, includeIdle: false
+        from: entries, activityTypes: activityTypes
     )
 
     return CondensedActivitySummary(
         runs: runs,
         percentageBreakdown: percentageBreakdown,
-        totalActiveMinutes: nonIdle.count,
-        originalEntryCount: nonIdle.count,
+        totalActiveMinutes: classifiedCount,
+        originalEntryCount: classifiedCount,
         condensedEntryCount: runs.count
     )
 }
@@ -81,13 +91,13 @@ private let isoFormatter: ISO8601DateFormatter = {
 }()
 
 /// Create an `ActivityRun` from a list of consecutive entries of the same type.
-private func createRun(from entries: [ActivityEntry]) -> ActivityRun {
+private func createRun(activity: Activity, entries: [ActivityEntry]) -> ActivityRun {
     let startTime = isoFormatter.date(from: entries[0].timestamp) ?? Date()
     let endTime = isoFormatter.date(from: entries[entries.count - 1].timestamp) ?? Date()
     let reasonings = entries.compactMap(\.reasoning)
 
     return ActivityRun(
-        activity: entries[0].activity,
+        activity: activity,
         startTime: startTime,
         endTime: endTime,
         durationMinutes: entries.count,

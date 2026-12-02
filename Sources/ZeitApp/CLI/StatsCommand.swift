@@ -14,9 +14,6 @@ struct StatsCommand: AsyncParsableCommand {
     @Flag(name: .long, help: "Output as JSON")
     var json: Bool = false
 
-    @Flag(name: .long, help: "Include idle time in statistics")
-    var includeIdle: Bool = false
-
     @Option(name: .long, help: "Only count activities in this group")
     var group: ActivityGroup?
 
@@ -34,25 +31,34 @@ struct StatsCommand: AsyncParsableCommand {
         }
 
         let activityTypes = try await db.getActivityTypes()
-        var activities = includeIdle ? record.activities : record.nonIdleActivities
+        var activities = record.classified
 
         if let group {
             let groupIDs = Set(activityTypes.filter { $0.group == group }.map(\.id))
-            activities = activities.filter { groupIDs.contains($0.activity.rawValue) }
+            activities = activities.filter { entry in
+                entry.activity.map { groupIDs.contains($0.rawValue) } ?? false
+            }
         }
 
-        let stats = computeActivityBreakdown(
-            from: activities, activityTypes: activityTypes, includeIdle: includeIdle
-        )
+        let stats = computeActivityBreakdown(from: activities, activityTypes: activityTypes)
+        // Idle is a share of the whole day, not of the entries the breakdown
+        // covers, so it is measured over the record rather than the selection.
+        let idle = idleShare(in: record.activities)
 
         if json {
-            try printStatsJSON(date: targetDate, stats: stats, total: activities.count)
+            try printStatsJSON(
+                date: targetDate, stats: stats, total: activities.count, idle: idle
+            )
         } else {
-            printStatsTable(date: targetDate, stats: stats, total: activities.count)
+            printStatsTable(
+                date: targetDate, stats: stats, total: activities.count, idle: idle
+            )
         }
     }
 
-    private func printStatsJSON(date: String, stats: [ActivityStat], total: Int) throws {
+    private func printStatsJSON(
+        date: String, stats: [ActivityStat], total: Int, idle: Double
+    ) throws {
         struct StatsOutput: Encodable {
             let date: String
             let totalSamples: Int
@@ -95,7 +101,7 @@ struct StatsCommand: AsyncParsableCommand {
                 }
             ),
             unclassifiedPercentage: unclassifiedShare(in: stats),
-            idlePercentage: idleShare(in: stats)
+            idlePercentage: idle
         )
 
         let encoder = JSONEncoder()
@@ -104,7 +110,9 @@ struct StatsCommand: AsyncParsableCommand {
         print(String(data: data, encoding: .utf8)!)
     }
 
-    private func printStatsTable(date: String, stats: [ActivityStat], total: Int) {
+    private func printStatsTable(
+        date: String, stats: [ActivityStat], total: Int, idle: Double
+    ) {
         let heading = group.map { "Activity Statistics for \(date) — \($0.displayName)" }
             ?? "Activity Statistics for \(date)"
         print(heading)
@@ -112,7 +120,7 @@ struct StatsCommand: AsyncParsableCommand {
         print("")
 
         print("Summary:")
-        print("  Total samples: \(total)")
+        print("  Classified samples: \(total)")
         for group in ActivityGroup.allCases {
             let label = "\(group.displayName):".padding(
                 toLength: 18, withPad: " ", startingAt: 0
@@ -123,7 +131,8 @@ struct StatsCommand: AsyncParsableCommand {
             toLength: 18, withPad: " ", startingAt: 0
         )
         print("  \(unclassifiedLabel)\(String(format: "%5.1f", unclassifiedShare(in: stats)))%")
-        print("  \("Idle:".padding(toLength: 18, withPad: " ", startingAt: 0))\(String(format: "%5.1f", idleShare(in: stats)))%")
+        let idleLabel = "Idle:".padding(toLength: 18, withPad: " ", startingAt: 0)
+        print("  \(idleLabel)\(String(format: "%5.1f", idle))% of the day")
         print("")
 
         print("Breakdown:")

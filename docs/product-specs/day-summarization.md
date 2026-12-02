@@ -10,9 +10,9 @@ Day summarization is a two-step process: **condensation** (grouping raw data) fo
 
 Raw activity entries (one per minute) are condensed before being sent to the LLM:
 
-- **Idle filtering** - All idle entries are excluded.
+- **Idle filtering** - Idle ticks observed no activity, so they take no part in a run and no part in a percentage. A run spans the idle ticks that fall inside it; its duration counts only the classified entries.
 - **Consecutive grouping** - Adjacent entries with the same activity type are merged into `ActivityRun`s, each with a start/end time, duration in minutes, and collected reasonings from the vision model.
-- **Percentage breakdown** - A per-activity percentage is computed over non-idle entries, sorted by proportion.
+- **Percentage breakdown** - A per-activity percentage is computed over the classified entries, sorted by proportion.
 
 For example, 45 raw entries might condense into 8 groups like:
 
@@ -63,8 +63,8 @@ A `DaySummary` contains:
 | Summary text | 2-3 sentence narrative from the LLM |
 | Objectives alignment | Optional 1-2 sentence assessment of objective alignment (only when objectives are set) |
 | Percentage breakdown | Per-activity percentages (formatted list) |
-| Start time | Timestamp of the first non-idle activity |
-| End time | Timestamp of the last non-idle activity |
+| Start time | Timestamp of the first classified entry |
+| End time | Timestamp of the last classified entry |
 
 ## CLI Usage
 
@@ -112,5 +112,5 @@ Uses the configured text model (same as activity classification). Default: MLX o
 ## Edge Cases
 
 - **No activities for the date** - Prints "No activities recorded for \<date\>" and exits.
-- **Only idle activities** - Prints "No non-idle activities recorded for \<date\>" and exits.
+- **Only idle ticks** - Prints "No classified activities recorded for \<date\>" and exits.
 - **No objectives set** - The summary is generated without objective alignment; `objectives_alignment` will be `nil`.

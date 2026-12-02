@@ -208,7 +208,9 @@ struct MenubarFeature {
                 }
 
                 if let record {
-                    state.totalActivities = record.count
+                    // The classified count, not every entry: it is shown beside
+                    // the breakdown, which is a share of the same entries.
+                    state.totalActivities = record.classified.count
                     state.todayStats = computeActivityBreakdown(
                         from: record.activities, activityTypes: activityTypes
                     )

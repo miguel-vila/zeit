@@ -144,7 +144,7 @@ struct ViewSummarizeCommand: AsyncParsableCommand {
             activities: record.activities,
             objectives: objectives
         ) else {
-            print("No non-idle activities recorded for \(targetDate)")
+            print("No classified activities recorded for \(targetDate)")
             return
         }
 
@@ -349,7 +349,9 @@ enum ViewHelpers {
 
         let entries: [ActivityEntry]
         if let group {
-            entries = record.activities.filter { groupsByID[$0.activity.rawValue] == group }
+            entries = record.activities.filter { entry in
+                entry.activity.map { groupsByID[$0.rawValue] == group } ?? false
+            }
         } else {
             entries = record.activities
         }
@@ -379,26 +381,27 @@ enum ViewHelpers {
             }
 
             let icon = icon(for: entry, groupsByID: groupsByID)
+            let name = entry.activity?.displayName ?? "Idle"
             if let description = entry.description {
-                print("\(timeStr) \(icon) \(entry.activity.displayName) — \(description)")
+                print("\(timeStr) \(icon) \(name) — \(description)")
             } else {
-                print("\(timeStr) \(icon) \(entry.activity.displayName)")
+                print("\(timeStr) \(icon) \(name)")
             }
         }
 
         print("")
         print("Total: \(entries.count) activities")
 
-        // Calculate breakdown over the entries shown
-        let stats = computeActivityBreakdown(
-            from: entries, activityTypes: activityTypes, includeIdle: true
-        )
+        // Calculate breakdown over the entries shown. The group shares are
+        // shares of what was classified; idle is a share of every entry, so
+        // the line does not add up to 100 and says what each half measures.
+        let stats = computeActivityBreakdown(from: entries, activityTypes: activityTypes)
         let shares = ActivityGroup.allCases.map {
             "\($0.displayName): \(String(format: "%.1f", share(of: $0, in: stats)))%"
         }
         let extras = [
             "\(ActivityGroup.unclassifiedLabel): \(String(format: "%.1f", unclassifiedShare(in: stats)))%",
-            "Idle: \(String(format: "%.1f", idleShare(in: stats)))%",
+            "Idle: \(String(format: "%.1f", idleShare(in: entries)))% of entries",
         ]
 
         print((shares + extras).joined(separator: " | "))
@@ -408,8 +411,8 @@ enum ViewHelpers {
         for entry: ActivityEntry,
         groupsByID: [String: ActivityGroup]
     ) -> String {
-        if entry.activity == .idle { return "😴" }
-        switch groupsByID[entry.activity.rawValue] {
+        guard let activity = entry.activity else { return "😴" }
+        switch groupsByID[activity.rawValue] {
         case .work: return "💼"
         case .personalProjects: return "🚀"
         case .personal: return "🏠"

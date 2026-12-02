@@ -83,7 +83,12 @@ Show activities for today or yesterday.
 zeit view today [--group GROUP]
 ```
 
-Output: timestamped list of activities with a per-group icon (💼 work, 🚀 personal projects, 🏠 personal, ❓ unclassified, 😴 idle), followed by a summary with one percentage per group plus unclassified and idle.
+Output: timestamped list of entries with a per-group icon (💼 work, 🚀 personal projects, 🏠 personal, ❓ unclassified, 😴 idle), followed by a summary line.
+
+The group percentages are shares of the entries that were classified. Idle is
+reported beside them as a share of every entry, because it answers a different
+question — how much of the tracked time nobody was at the machine — so the line
+does not add up to 100%.
 
 `--group work|personal_projects|personal` restricts the listing and the summary to that group.
 
@@ -156,17 +161,23 @@ zeit view delete-objectives <YYYY-MM-DD> [--force]
 Show activity statistics for a day.
 
 ```bash
-zeit stats [YYYY-MM-DD] [--json] [--include-idle] [--group GROUP]
+zeit stats [YYYY-MM-DD] [--json] [--group GROUP]
 ```
 
 | Flag | Description |
 |------|-------------|
 | `YYYY-MM-DD` | Date (default: today) |
 | `--json` | Output as JSON |
-| `--include-idle` | Include idle time in statistics (excluded by default) |
 | `--group GROUP` | Only count activities in `work`, `personal_projects` or `personal` |
 
-Output includes total sample count, one percentage per group plus unclassified and idle, and a per-activity breakdown with bar chart visualization.
+Output includes the classified sample count, one percentage per group plus
+unclassified, the idle share of the day, and a per-activity breakdown with bar
+chart visualization.
+
+Idle never appears in the breakdown: an idle tick observed no activity, so it
+has no row and no share of one. There is no flag to put it in — the question it
+answers is reported on its own line, over every entry in the day rather than
+over the selection the breakdown covers.
 
 ---
 

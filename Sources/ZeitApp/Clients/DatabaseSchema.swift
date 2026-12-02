@@ -81,6 +81,47 @@ enum ZeitDatabase {
             try db.execute(sql: "ALTER TABLE activity_types_new RENAME TO activity_types")
         }
 
+        // Re-encode stored entries into the observation shape.
+        //
+        // No schema changes: the column still holds a JSON array of entries.
+        // What changed is the entry itself, which now carries a `TickObservation`
+        // rather than an activity that could be the pseudo-type `idle`.
+        //
+        // `ActivityEntry` decodes the old shape too, so this is not what makes
+        // the data readable. It is what makes the stored shape uniform: an
+        // append rewrites its whole day, so days would otherwise convert
+        // themselves one at a time, whenever each was next written to, and the
+        // legacy decoding would have no end. Doing it at once gives it one.
+        //
+        // A row that cannot be decoded is left exactly as it is. It stays
+        // readable through the legacy path, which is a better outcome than a
+        // migration that drops the entries it did not understand.
+        migrator.registerMigration("entry-observation") { db in
+            let decoder = JSONDecoder()
+            let encoder = JSONEncoder()
+
+            for row in try Row.fetchAll(db, sql: "SELECT date, activities FROM daily_activities") {
+                let date: String = row["date"]
+                let stored: String = row["activities"]
+
+                guard let data = stored.data(using: .utf8),
+                      let entries = try? decoder.decode([ActivityEntry].self, from: data),
+                      let reencoded = String(
+                          data: try encoder.encode(entries), encoding: .utf8
+                      )
+                else {
+                    continue
+                }
+
+                // `updated_at` is left alone: the day's entries did not change,
+                // only the shape they are written in.
+                try db.execute(
+                    sql: "UPDATE daily_activities SET activities = ? WHERE date = ?",
+                    arguments: [reencoded, date]
+                )
+            }
+        }
+
         return migrator
     }
 

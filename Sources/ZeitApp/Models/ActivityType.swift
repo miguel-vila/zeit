@@ -83,7 +83,11 @@ enum ActivityTypeValidator {
         if trimmedDesc.isEmpty { return .emptyDescription }
         if trimmedDesc.count > maxDescriptionLength { return .descriptionTooLong(trimmedName) }
 
-        if ActivityType.generateID(from: trimmedName) == "idle" {
+        // Idle is not an activity type, but it is still the name an idle
+        // observation is stored and listed under, so a user type answering to
+        // it would be indistinguishable from one in `zeit doctor` and in the
+        // entries written before the split.
+        if ActivityType.generateID(from: trimmedName) == TickObservation.idleLabel {
             return .reservedID(trimmedName)
         }
 

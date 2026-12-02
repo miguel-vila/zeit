@@ -285,7 +285,7 @@ struct ActivityTypesFeature {
         let today = DayAttribution.current.today()
 
         guard let record = try? await database.getDayRecord(today) else { return 0 }
-        return record.activities.filter { $0.activity.rawValue == id }.count
+        return record.activities.filter { $0.activity?.rawValue == id }.count
     }
 }
 

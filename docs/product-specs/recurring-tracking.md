@@ -36,9 +36,13 @@ one wording, four places.
 
 The gate is bypassed when running `zeit track --force`.
 
-After the gate, **idle detection**: is the system idle for longer than the
-threshold? Uses IOKit's `HIDIdleTime` property (default: 300 seconds). If idle,
-records an `idle` activity entry and stops without capturing screenshots.
+After the gate, **idle detection**: has input been idle for longer than the
+threshold? Uses IOKit's `HIDIdleTime` property. If so, the tick records an idle
+observation with the reading and stops without capturing screenshots.
+
+An entry therefore carries one of two observations, never both: a
+classification, or an idle reading. Idle is not an activity type, so it takes
+no part in any breakdown and the classifier is never offered it as an answer.
 
 ### 2. Screenshot Capture
 
@@ -84,7 +88,7 @@ The text model receives the vision description and classifies it into an activit
 ```json
 {
   "thinking": "<internal reasoning for the classification>",
-  "main_activity": "<activity_type_id or 'idle'>",
+  "main_activity": "<activity_type_id>",
   "reasoning": "<explanation of why this activity was chosen>",
   "secondary_context": "<optional context from non-active screens>"
 }
@@ -147,7 +151,8 @@ The activity types directly shape the classification prompt: the LLM is given th
 
 ### Idle Threshold
 
-Default: 300 seconds (5 minutes). Currently hardcoded and not configurable via environment variable.
+Five minutes, held in one place as `IdleDetection.thresholdSeconds`. Not
+configurable.
 
 ## Controlling the Tracker
 
