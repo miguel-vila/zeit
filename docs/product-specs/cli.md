@@ -34,6 +34,17 @@ zeit track [--delay N] [--force] [--debug]
 
 This is the command that the LaunchAgent runs every 60 seconds. See [Recurring Tracking](recurring-tracking.md) for the full pipeline.
 
+### `zeit samples` (debug builds only)
+
+Collect pipeline samples and review their classifications. See [Test Data Sampling](sampling.md).
+
+```bash
+zeit samples status                   # collection progress and review counts
+zeit samples collect [--goal 200]     # sample every tracked tick until the goal
+zeit samples stop
+zeit samples review [--port N] [--no-open] [--directory PATH]
+```
+
 ### `zeit doctor`
 
 Run system diagnostics.

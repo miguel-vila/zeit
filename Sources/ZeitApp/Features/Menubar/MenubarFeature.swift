@@ -66,6 +66,7 @@ struct MenubarFeature {
         // Sampling
         var isSampling: Bool = false
         var showDelayInput: Bool = false
+        var sampleCollection: SampleCollection = .idle(count: 0)
         #endif
 
         // Loading state
@@ -106,6 +107,9 @@ struct MenubarFeature {
         case forceTrackAndSampleWithDelay
         case sampleWithDelayConfirmed(seconds: Int)
         case sampleCompleted(Result<SampleInfo, Error>)
+        case toggleSampleCollection
+        case sampleCollectionUpdated(SampleCollection)
+        case reviewSamples
         #endif
         case quitApp
 
@@ -124,6 +128,9 @@ struct MenubarFeature {
     @Dependency(\.permissionsClient) var permissions
     @Dependency(\.modelClient) var modelClient
     @Dependency(\.continuousClock) var clock
+    #if DEBUG
+    @Dependency(\.sampleClient) var samples
+    #endif
     @Dependency(\.date) var date
 
     private enum CancelID { case timer, pauseObserver }
@@ -200,6 +207,9 @@ struct MenubarFeature {
                 state.isPausedByUser = !tracking.isTrackingActive()
                 state.dayObjectives = objectives
                 state.primaryGroup = primaryGroup
+                #if DEBUG
+                state.sampleCollection = samples.collection()
+                #endif
                 state.entryAge = newestEntry.map { newest in
                     EntryAge(
                         seconds: date.now.timeIntervalSince(newest),
@@ -480,6 +490,43 @@ struct MenubarFeature {
                         "Sample Failed",
                         error.localizedDescription
                     )
+                }
+
+            case .toggleSampleCollection:
+                let wasCollecting = state.sampleCollection.isCollecting
+                return .run { send in
+                    do {
+                        if wasCollecting {
+                            try samples.stopCollecting()
+                        } else {
+                            try samples.startCollecting(SampleCollection.defaultGoal)
+                        }
+                    } catch {
+                        await notification.show("Zeit Error", "Sampling Failed", error.localizedDescription)
+                    }
+                    let collection = samples.collection()
+                    await send(.sampleCollectionUpdated(collection))
+                    // A goal already met ends the collection as it starts.
+                    if !wasCollecting, case .idle(let count) = collection {
+                        await notification.show(
+                            "Zeit",
+                            "Nothing to Collect",
+                            "There are already \(count) samples, which meets the goal of \(SampleCollection.defaultGoal)"
+                        )
+                    }
+                }
+
+            case .sampleCollectionUpdated(let collection):
+                state.sampleCollection = collection
+                return .none
+
+            case .reviewSamples:
+                return .run { _ in
+                    do {
+                        try await samples.openReview()
+                    } catch {
+                        await notification.show("Zeit Error", "Review Failed", error.localizedDescription)
+                    }
                 }
             #endif
 

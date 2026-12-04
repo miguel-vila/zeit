@@ -53,4 +53,4 @@ Automatic, private, on-device activity tracking. No data leaves the machine (whe
 - [CLI](cli.md) - Command-line interface reference
 - [Day Summarization](day-summarization.md) - AI-generated daily activity summaries
 - [Custom Activity Types](custom-activity-types.md) - User-configurable activity categories
-- [Test Data Sampling](sampling.md) - Capturing LLM pipeline inputs/outputs for debugging and evaluation
+- [Test Data Sampling](sampling.md) - Capturing LLM pipeline inputs/outputs, and reviewing their classifications to build an evaluation set

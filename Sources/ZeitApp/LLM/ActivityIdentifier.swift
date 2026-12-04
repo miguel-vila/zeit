@@ -18,14 +18,15 @@ final class ActivityIdentifier: @unchecked Sendable {
 
     /// Capture screenshots and identify the current activity
     /// - Parameter keepScreenshots: If true, don't delete screenshots after processing
-    /// - Parameter sample: If true, collect all artifacts and write a sample to disk
+    /// - Parameter sample: If true, collect all artifacts and write a sample to disk.
+    ///   The sample holds its own copy of the screenshots, so the originals are
+    ///   still removed unless `keepScreenshots` asks otherwise.
     func identifyCurrentActivity(keepScreenshots: Bool = false, debug: Bool = false, sample: Bool = false) async throws -> IdentificationResult {
         // 1. Capture screenshots from all monitors
         let capturedAt = Date()
         let screenshots = try ScreenCapture.captureAllMonitors()
-        let shouldKeep = keepScreenshots || sample
         defer {
-            if !shouldKeep {
+            if !keepScreenshots {
                 ScreenCapture.cleanup(screenshots: screenshots)
             }
         }
@@ -63,25 +64,16 @@ final class ActivityIdentifier: @unchecked Sendable {
             frontmostApp: frontmostApp
         )
 
-        let visionResponse: (response: String, thinking: String?)
-
-        if let mlxClient = MLXClient(configName: visionModel) {
-            let result = try await mlxClient.generateWithVisionThinking(
+        let visionClient = MLXClient(configName: visionModel)
+            ?? MLXClient(modelInfo: MLXModelManager.visionModel)
+        let (visionResponse, visionTiming) = try await Self.timed(visionClient) {
+            try await visionClient.generateWithVisionThinking(
                 prompt: descriptionPrompt,
                 imageURLs: imageURLs,
                 temperature: 0
             )
-            visionResponse = (result.response, result.thinking)
-        } else {
-            // Fallback: try MLX with the vision model info directly
-            let mlxClient = MLXClient(modelInfo: MLXModelManager.visionModel)
-            let result = try await mlxClient.generateWithVisionThinking(
-                prompt: descriptionPrompt,
-                imageURLs: imageURLs,
-                temperature: 0
-            )
-            visionResponse = (result.response, result.thinking)
         }
+        TrackerLog.write("Vision \(visionTiming)")
 
         // Use the clean response (thinking is separated out)
         let description = DescriptionResponse(
@@ -103,25 +95,17 @@ final class ActivityIdentifier: @unchecked Sendable {
 
         let schema = Self.classificationSchema(for: activityTypes)
 
-        let classificationResult: MLXResponse
-
-        if let mlxClient = MLXClient(configName: textModel) {
-            classificationResult = try await mlxClient.generateStructuredMLX(
-                prompt: classificationPrompt,
-                schema: schema,
-                temperature: 0,
-                think: true
-            )
-        } else {
-            // Fallback: try MLX with the text model info directly
-            let mlxClient = MLXClient(modelInfo: MLXModelManager.textModel)
-            classificationResult = try await mlxClient.generateStructuredMLX(
+        let textClient = MLXClient(configName: textModel)
+            ?? MLXClient(modelInfo: MLXModelManager.textModel)
+        let (classificationResult, classificationTiming) = try await Self.timed(textClient) {
+            try await textClient.generateStructuredMLX(
                 prompt: classificationPrompt,
                 schema: schema,
                 temperature: 0,
                 think: true
             )
         }
+        TrackerLog.write("Classification \(classificationTiming)")
 
         let classification = try parseClassificationResponse(classificationResult.response, activityTypes: activityTypes)
 
@@ -130,27 +114,34 @@ final class ActivityIdentifier: @unchecked Sendable {
         var samplePath: URL? = nil
         if sample {
             let sampleData = SampleData(
-                timestamp: capturedAt,
-                activeScreen: activeScreen,
-                frontmostApp: frontmostApp,
                 screenshotURLs: imageURLs,
-                visionModel: visionModel,
-                visionPrompt: descriptionPrompt,
-                visionThinking: visionResponse.thinking,
-                visionResponse: visionResponse.response,
-                classificationModel: textModel,
-                classificationProvider: textProvider,
-                classificationPrompt: classificationPrompt,
-                classificationThinking: classificationResult.thinking,
-                classificationResponse: classificationResult.response,
-                parsedActivity: classification.mainActivity,
-                parsedReasoning: classification.reasoning
+                vision: VisionRecord(
+                    timestamp: capturedAt,
+                    activeScreen: activeScreen,
+                    frontmostApp: frontmostApp,
+                    model: visionModel,
+                    prompt: descriptionPrompt,
+                    thinking: visionResponse.thinking,
+                    response: visionResponse.response,
+                    timing: visionTiming
+                ),
+                classification: ClassificationRecord(
+                    model: textModel,
+                    provider: textProvider,
+                    prompt: MLXClient.structuredPrompt(classificationPrompt, schema: schema),
+                    activityTypes: activityTypes,
+                    thinking: classificationResult.thinking,
+                    response: classificationResult.response,
+                    parsedActivity: classification.mainActivity,
+                    parsedReasoning: classification.reasoning,
+                    timing: classificationTiming
+                )
             )
-            samplePath = try SampleWriter.write(sampleData)
+            samplePath = try SampleStore.live.write(sampleData)
         }
         #endif
 
-        let screenshotPathsResult = shouldKeep ? screenshots.keys.sorted().compactMap { screenshots[$0] } : nil
+        let screenshotPathsResult = keepScreenshots ? screenshots.keys.sorted().compactMap { screenshots[$0] } : nil
 
         #if DEBUG
         return IdentificationResult(
@@ -174,6 +165,31 @@ final class ActivityIdentifier: @unchecked Sendable {
             screenDebugInfo: screenDebugInfo
         )
         #endif
+    }
+
+    // MARK: - Timing
+
+    /// Load `client`'s model, then run `generate`, timing the two apart.
+    ///
+    /// Generation would load the model itself; loading it first is what lets
+    /// the two be told apart.
+    private static func timed(
+        _ client: MLXClient,
+        _ generate: () async throws -> MLXResponse
+    ) async throws -> (MLXResponse, StageTiming) {
+        let clock = ContinuousClock()
+        let loadStart = clock.now
+        _ = try await MLXModelManager.shared.loadModel(client.modelInfo)
+        let generateStart = clock.now
+        let response = try await generate()
+        let end = clock.now
+        return (
+            response,
+            StageTiming(
+                loadSeconds: (generateStart - loadStart).seconds,
+                generateSeconds: (end - generateStart).seconds
+            )
+        )
     }
 
     // MARK: - JSON Schemas
@@ -218,6 +234,28 @@ final class ActivityIdentifier: @unchecked Sendable {
         } catch {
             throw ActivityIdentifierError.invalidResponse("Failed to parse classification: \(error.localizedDescription). Response was: \(trimmed.prefix(200))")
         }
+    }
+}
+
+// MARK: - Timing
+
+/// Seconds one model took: to come into memory, then to generate.
+///
+/// Kept apart because `zeit track` is a fresh process on every tick, so the
+/// load is paid each time rather than once.
+struct StageTiming: Codable, Equatable, Sendable, CustomStringConvertible {
+    let loadSeconds: Double
+    let generateSeconds: Double
+
+    var description: String {
+        String(format: "took %.1fs to load and %.1fs to generate", loadSeconds, generateSeconds)
+    }
+}
+
+private extension Duration {
+    var seconds: Double {
+        let (seconds, attoseconds) = components
+        return Double(seconds) + Double(attoseconds) / 1e18
     }
 }
 
@@ -304,34 +342,6 @@ struct IdentificationResult {
         )
     }
 }
-
-// MARK: - Sample Data
-
-#if DEBUG
-struct SampleData {
-    let timestamp: Date
-    let activeScreen: Int?
-    let frontmostApp: String?
-    let screenshotURLs: [URL]
-
-    // Vision stage
-    let visionModel: String
-    let visionPrompt: String
-    let visionThinking: String?
-    let visionResponse: String
-
-    // Classification stage
-    let classificationModel: String
-    let classificationProvider: String
-    let classificationPrompt: String
-    let classificationThinking: String?
-    let classificationResponse: String
-
-    // Final result
-    let parsedActivity: String
-    let parsedReasoning: String?
-}
-#endif
 
 // MARK: - Errors
 

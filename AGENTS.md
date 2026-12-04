@@ -30,6 +30,7 @@ For detailed documentation see:
 | Change database schema | `Sources/ZeitApp/Clients/DatabaseSchema.swift` (migrator shared by GUI and CLI) |
 | Change data paths | `Sources/ZeitApp/Core/ZeitConfig.swift` |
 | Add LLM provider | `Sources/ZeitApp/LLM/` (conform to LLMProvider/VisionLLMProvider) |
+| Change pipeline samples or their review page | `Sources/ZeitApp/Samples/` |
 | Modify build process | `build.sh` |
 
 ## Code Conventions

@@ -457,6 +457,21 @@ struct MenubarContentView: View {
             .disabled(store.isSampling)
 
             MenubarActionButton(
+                icon: store.sampleCollection.isCollecting ? "stop.circle" : "square.stack.3d.down.right",
+                label: sampleCollectionLabel,
+                action: { store.send(.toggleSampleCollection) }
+            )
+
+            MenubarActionButton(
+                icon: "checklist",
+                label: "Review Samples (\(store.sampleCollection.count))",
+                action: {
+                    store.send(.reviewSamples)
+                    dismissPopover()
+                }
+            )
+
+            MenubarActionButton(
                 icon: "trash",
                 label: store.isClearingTodayData ? "Clearing..." : "Clear Today's Data",
                 action: { store.send(.clearTodayData) }
@@ -476,6 +491,17 @@ struct MenubarContentView: View {
         }
         #endif
     }
+
+    #if DEBUG
+    private var sampleCollectionLabel: String {
+        switch store.sampleCollection {
+        case .collecting(let count, let goal):
+            return "Stop Collecting Samples (\(count)/\(goal))"
+        case .idle:
+            return "Collect \(SampleCollection.defaultGoal) Samples"
+        }
+    }
+    #endif
 
     private var settingsSection: some View {
         VStack(alignment: .leading, spacing: 2) {

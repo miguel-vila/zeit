@@ -7,7 +7,11 @@ struct ZeitCLI: ParsableCommand {
         commandName: "zeit",
         abstract: "macOS activity tracker",
         version: "0.2.0",
-        subcommands: [
+        subcommands: subcommands
+    )
+
+    private static var subcommands: [ParsableCommand.Type] {
+        var commands: [ParsableCommand.Type] = [
             TrackCommand.self,
             ViewCommand.self,
             StatsCommand.self,
@@ -21,7 +25,11 @@ struct ZeitCLI: ParsableCommand {
             PermissionCheckCommand.self,
             VersionCommand.self,
         ]
-    )
+        #if DEBUG
+        commands.append(SamplesCommand.self)
+        #endif
+        return commands
+    }
 }
 
 // MARK: - Version Command

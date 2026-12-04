@@ -62,6 +62,15 @@ struct TrackCommand: AsyncParsableCommand {
         }
 
         // 4. Capture and identify activity
+        #if DEBUG
+        // A collection samples the ticks that track anyway: it never forces one.
+        let collection = SampleStore.live.collection()
+        if case .collecting(let count, let goal) = collection {
+            TrackerLog.write("Collecting samples: \(count) of \(goal)")
+        }
+        let shouldSample = sample || collection.isCollecting
+        #endif
+
         TrackerLog.write("Capturing screenshots...")
 
         do {
@@ -71,7 +80,7 @@ struct TrackCommand: AsyncParsableCommand {
                 textProvider: config.models.text.provider
             )
             #if DEBUG
-            let result = try await identifier.identifyCurrentActivity(keepScreenshots: debug, debug: debug, sample: sample)
+            let result = try await identifier.identifyCurrentActivity(keepScreenshots: debug, debug: debug, sample: shouldSample)
             #else
             let result = try await identifier.identifyCurrentActivity(keepScreenshots: debug, debug: debug)
             #endif

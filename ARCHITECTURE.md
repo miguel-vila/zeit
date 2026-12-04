@@ -175,6 +175,10 @@ Activity identification always uses two models:
 
 The pipeline directly uses `MLXClient` for on-device inference. An `LLMProvider` protocol exists as a potential foundation for future abstraction but is not currently used in the active pipeline.
 
+Each stage times its model load apart from its generation and writes both to the tracker log. `zeit track` is a fresh process on every tick, so the load is paid every time.
+
+In debug builds a run can also write a sample: everything both stages saw and said, which `Sources/ZeitApp/Samples/` stores, collects toward a goal and serves for review. See [Test Data Sampling](docs/product-specs/sampling.md).
+
 ### Single Binary, Dual Mode
 
 `main.swift` inspects `CommandLine.arguments` to decide between GUI and CLI mode. No arguments (or Finder's `-psn` flag) starts the SwiftUI app; any arguments route to the ArgumentParser CLI. One build target, one executable.

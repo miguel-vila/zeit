@@ -75,6 +75,8 @@ Only present in debug builds (`#if DEBUG`), compiled out entirely in release bui
 - **Force Track** - triggers an immediate tracking capture regardless of work hours or stop flag
 - **Force Track & Sample** - triggers tracking and saves sample data for LLM pipeline debugging
 - **Force Track & Sample with Delay** - same as above but with a configurable delay
+- **Collect 200 Samples / Stop Collecting Samples** - has the tracker sample every tick until 200 samples are on disk. See [Test Data Sampling](sampling.md)
+- **Review Samples** - opens the sample review page in the browser
 - **Clear Today's Data** - deletes all activities for today
 
 ### Settings

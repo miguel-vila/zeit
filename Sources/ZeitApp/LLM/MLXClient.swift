@@ -84,15 +84,7 @@ final class MLXClient: LLMProvider, @unchecked Sendable {
         temperature: Double? = nil,
         think: Bool = true
     ) async throws -> MLXResponse {
-        // For structured output, we append the schema hint to the prompt
-        // since MLX doesn't have native JSON schema enforcement
-        let enhancedPrompt: String
-        if let schemaData = try? JSONSerialization.data(withJSONObject: schema),
-           let schemaStr = String(data: schemaData, encoding: .utf8) {
-            enhancedPrompt = prompt + "\n\nRespond with valid JSON matching this schema:\n\(schemaStr)"
-        } else {
-            enhancedPrompt = prompt
-        }
+        let enhancedPrompt = Self.structuredPrompt(prompt, schema: schema)
 
         let container = try await MLXModelManager.shared.loadModel(modelInfo)
 
@@ -123,6 +115,18 @@ final class MLXClient: LLMProvider, @unchecked Sendable {
         let jsonResponse = Self.extractJSON(from: response)
 
         return MLXResponse(response: jsonResponse, thinking: thinking)
+    }
+
+    /// The text a structured generation gives the model.
+    ///
+    /// MLX has no native JSON schema enforcement, so the schema is appended to
+    /// the prompt as a hint. Keys are sorted so the same schema always reads
+    /// the same way.
+    static func structuredPrompt(_ prompt: String, schema: [String: Any]) -> String {
+        guard let schemaData = try? JSONSerialization.data(withJSONObject: schema, options: .sortedKeys),
+              let schemaStr = String(data: schemaData, encoding: .utf8)
+        else { return prompt }
+        return prompt + "\n\nRespond with valid JSON matching this schema:\n\(schemaStr)"
     }
 
     /// Generate with vision and thinking enabled (for vision models)

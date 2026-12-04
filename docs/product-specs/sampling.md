@@ -1,229 +1,63 @@
 # Test Data Sampling
 
-Captures the full inputs and outputs of the two-stage LLM pipeline (vision + classification) for building test datasets, debugging model behavior, and evaluating prompt changes.
-
-## Motivation
-
-When iterating on prompts, models, or activity types, it's useful to have real-world samples of what the pipeline saw and produced. This feature saves the raw artifacts — screenshots, prompts, and model responses — in a structured directory so they can be reviewed, replayed, or used as regression test cases.
+Captures the full inputs and outputs of the two-stage LLM pipeline (vision + classification), and lets a person mark each final classification right or wrong. The reviewed samples are the evaluation set for prompt, model and pipeline changes.
 
 ## Availability
 
-Sampling (and the entire debug section) is gated behind the compile-time `DEBUG` flag. Swift defines `DEBUG` automatically for `swift build` (debug configuration) and omits it for `swift build -c release`. This means:
+Sampling is gated behind the compile-time `DEBUG` flag, like the rest of the menubar's debug section. `swift build` and `./build.sh` define it; `swift build -c release` and `./build.sh --release` compile it out. There is no runtime toggle.
 
-- **Debug builds** (`./build.sh` or `./build.sh --clean`): debug features are available — the menubar debug section, sampling buttons, and the `--sample` CLI flag are all present.
-- **Release builds** (`./build.sh --release`): debug features are compiled out entirely.
+A collection is carried out by the tracker that launchd runs, which is the installed app's binary. Collecting therefore needs a debug build installed (`./build.sh --install`).
 
-There is no runtime toggle. Debug features are controlled exclusively by the build configuration.
+## What a Sample Holds
 
-## What Gets Sampled
+One directory per sample under `~/.local/share/zeit/samples/`, named after the moment the screenshots were taken:
 
-Each sample captures both stages of the LLM pipeline:
+- the screenshots, one per screen, in screen order
+- the vision stage: model, prompt, thinking, response, active screen, frontmost app
+- the classification stage: model, the exact text the model was given (schema hint included), the activity types it could choose from, thinking, raw response, parsed activity and reasoning
+- for each stage, how long the model took to load and how long to generate
+- once reviewed, the verdict
 
-### Vision model call
+`SampleStore` (`Sources/ZeitApp/Samples/SampleStore.swift`) owns the layout and the file format. Fields added after the first samples were taken are optional, so older samples still read.
 
-- Input screenshot image(s) (copied as PNGs)
-- The vision prompt (constructed by `Prompts.visionDescription`)
-- The vision model response (text)
-- The vision model thinking output (if present)
+Samples are never deleted automatically. They come from explicit actions or from a bounded collection, and a reviewed set is worth keeping for as long as it is used. The review page deletes a sample on request, for good.
 
-### Classification model call
+## Taking Samples
 
-- The classification prompt (constructed by `Prompts.activityClassification`)
-- The classification model response (raw JSON)
-- The classification model thinking output (if present)
+### One at a time
 
-### Metadata
+- `zeit track --sample [--delay N]`: runs one tracking iteration, ignoring the schedule and the stop flag, and writes a sample.
+- Menubar debug section: **Force Track & Sample**, and **Force Track & Sample with Delay**.
 
-- Timestamp
-- Active screen number
-- Frontmost app name
-- Model names (vision and text)
-- The final parsed `IdentificationResult` (activity, reasoning, description)
+### A collection
 
-## Storage Format
+A collection makes the tracker sample every tick it records, until a goal is reached.
 
-Samples are stored under `~/.local/share/zeit/samples/`, one directory per sample:
-
-```text
-~/.local/share/zeit/samples/
-└── 2026-02-27T14-30-00/
-    ├── screen_1.png
-    ├── screen_2.png          # if multi-monitor
-    ├── vision.json
-    └── classification.json
-```
-
-### `vision.json`
-
-```json
-{
-  "timestamp": "2026-02-27T14:30:00Z",
-  "active_screen": 1,
-  "frontmost_app": "Xcode",
-  "model": "qwen3-vl:4b",
-  "prompt": "You are viewing screenshots from the user's multiple monitors...",
-  "thinking": "The user appears to be...",
-  "response": "The user is writing Swift code in Xcode with a file open..."
-}
-```
-
-### `classification.json`
-
-```json
-{
-  "model": "qwen3:8b",
-  "provider": "mlx",
-  "prompt": "Classify the following activity description...",
-  "thinking": "Given the description mentions Xcode and code editing...",
-  "response": "{\"main_activity\": \"work_coding\", \"reasoning\": \"...\"}",
-  "parsed_activity": "work_coding",
-  "parsed_reasoning": "User is actively writing Swift code in Xcode"
-}
-```
-
-The timestamp in the directory name uses dashes instead of colons (`T14-30-00` not `T14:30:00`) for filesystem compatibility.
-
-## Triggering Samples
-
-### CLI: `zeit track --force --sample`
-
-A new `--sample` flag on the existing `track` command. It:
-
-1. Runs the normal tracking pipeline (capture, identify, save to DB)
-2. Additionally writes the sample artifacts to disk
-3. Prints the sample directory path to stdout
-
-`--sample` implies `--force` (bypass work hours / stop flag checks). Can be combined with `--delay`:
+- The goal counts the samples on disk, not the samples taken since it was set. A collection therefore resumes where it left off, and it ends by itself when the goal is reached.
+- It never forces a tick. The schedule, the stop flag, the battery rule, the cadence and idle detection all still apply, so the samples reflect normal use.
+- Start and stop it from the menubar (**Collect 200 Samples** / **Stop Collecting Samples (n/goal)**), or from the CLI:
 
 ```bash
-# Sample immediately
-zeit track --sample
-
-# Sample after 5 second delay
-zeit track --sample --delay 5
+zeit samples collect [--goal 200]
+zeit samples stop
+zeit samples status
 ```
 
-The `--sample` flag is only compiled in debug builds (`#if DEBUG`).
+## Reviewing Samples
 
-### Menubar: debug section buttons
+`zeit samples review` serves the review page on this machine and opens it in the browser. The menubar's **Review Samples** does the same from inside the app.
 
-Two new buttons in the existing debug section (below "Force Track" and "Clear Today's Data"):
-
-#### "Force Track & Sample"
-
-- Icon: `tray.and.arrow.down.fill`
-- Dismisses the menubar popover immediately on click (sampling runs in the background)
-- Runs the tracking pipeline with sampling enabled
-- On completion: notification with the activity name and the sample directory path. Clicking the notification opens the sample directory in Finder.
-
-#### "Force Track & Sample with Delay"
-
-- Icon: `timer`
-- Opens a small input alert/popover asking for delay in seconds
-- Pre-fills with the last-used delay value (stored in UserDefaults under key `lastSampleDelay`, default: `5`)
-- After the user confirms, dismisses the menubar popover (sampling runs in the background with the delay)
-- On completion: same notification as above (clicking opens the sample directory)
-
-## Shared Implementation
-
-The CLI and menubar must share the core sampling logic. This is achieved by extending `ActivityIdentifier` — **not** by duplicating logic in both call sites.
-
-### Changes to `ActivityIdentifier`
-
-The `identifyCurrentActivity` method gains an optional `sample: Bool` parameter:
-
-```swift
-func identifyCurrentActivity(
-    keepScreenshots: Bool = false,
-    debug: Bool = false,
-    sample: Bool = false
-) async throws -> IdentificationResult
+```bash
+zeit samples review [--port N] [--no-open] [--directory PATH]
 ```
 
-When `sample` is `true`:
+The page lists the samples oldest first and shows, for each one: the screenshots (the active screen outlined), the vision description, the final classification and its reasoning, and the prompts, thinking and timings behind them. For each sample the reviewer marks:
 
-1. Screenshots are always kept (overrides `keepScreenshots`).
-2. All intermediate artifacts are collected into a `SampleData` struct.
-3. After the pipeline completes, `SampleData` is written to disk via a new `SampleWriter` utility.
-4. The `IdentificationResult` is returned as usual (callers that don't sample see no difference).
+- **Correct**: the final classification is right, or
+- **Incorrect**: with a note saying why (required), and optionally the type that should have been chosen.
 
-### `SampleData` struct
+**Delete sample** removes one, after a confirmation, when it is not worth keeping: a sample that shows something private, or one taken by mistake. A running collection takes another in its place.
 
-```swift
-struct SampleData {
-    let timestamp: Date
-    let activeScreen: Int
-    let frontmostApp: String?
-    let screenshotURLs: [URL]
+A verdict saves at once and moves to the next sample that has none. Keys: `C` correct, `X` incorrect, `⌘↵` save the note, `J`/`K` next and previous, `U` remove the verdict, `D` delete the sample. The sidebar filters by verdict, and the page shows overall accuracy and accuracy per predicted type. New samples appear as a running collection takes them.
 
-    // Vision stage
-    let visionModel: String
-    let visionPrompt: String
-    let visionThinking: String?
-    let visionResponse: String
-
-    // Classification stage
-    let classificationModel: String
-    let classificationProvider: String
-    let classificationPrompt: String
-    let classificationThinking: String?
-    let classificationResponse: String
-
-    // Final result
-    let parsedActivity: String
-    let parsedReasoning: String?
-}
-```
-
-### `SampleWriter` utility
-
-A new file `Sources/ZeitApp/LLM/SampleWriter.swift`:
-
-```swift
-enum SampleWriter {
-    /// Write sample data to ~/.local/share/zeit/samples/<timestamp>/
-    static func write(_ data: SampleData) throws -> URL { ... }
-
-    /// Delete sample directories older than 30 days
-    static func cleanupOldSamples() throws { ... }
-}
-```
-
-- `write` creates the directory, copies screenshots, and writes `vision.json` and `classification.json`.
-- `cleanupOldSamples` is called opportunistically each time a sample is written. It scans the `samples/` directory and removes subdirectories whose timestamp-based name is older than 30 days.
-
-### Call sites
-
-Both call sites become thin wrappers:
-
-**CLI (`TrackCommand.swift`):**
-
-```swift
-let result = try await identifier.identifyCurrentActivity(
-    keepScreenshots: debug,
-    debug: debug,
-    sample: sample
-)
-```
-
-**Menubar (`MenubarFeature.swift`):**
-
-```swift
-let result = try await identifier.identifyCurrentActivity(sample: true)
-```
-
-No tracking/DB/notification logic is duplicated — the only new responsibility in each call site is passing `sample: true`.
-
-## Cleanup
-
-`SampleWriter.cleanupOldSamples()` removes sample directories older than 30 days. It is called automatically whenever a new sample is written. The cleanup is best-effort — errors during cleanup are logged but do not fail the sample operation.
-
-## File Locations
-
-| Change | File |
-|--------|------|
-| `SampleData` struct and `sample` parameter | `Sources/ZeitApp/LLM/ActivityIdentifier.swift` |
-| `SampleWriter` (write + cleanup) | `Sources/ZeitApp/LLM/SampleWriter.swift` (new) |
-| `--sample` CLI flag | `Sources/ZeitApp/CLI/TrackCommand.swift` |
-| Menubar sample buttons | `Sources/ZeitApp/Features/Menubar/MenubarView.swift` |
-| Menubar sample actions/state | `Sources/ZeitApp/Features/Menubar/MenubarFeature.swift` |
+The server listens on the loopback interface only, and it answers only requests addressed to its own host and port.
