@@ -233,6 +233,12 @@ struct ServiceHelper {
         }
     }
 
+    /// Take the job out of the login session, returning once it is gone.
+    ///
+    /// `bootout` returns while a running job is still exiting, such as a
+    /// tracker tick in the middle of inference, and bootstrapping the label
+    /// before the job leaves fails. launchd kills a job that has not exited
+    /// after 20 seconds, so waiting up to 30 is enough.
     func unloadService(label: String) throws {
         let uid = getuid()
         let task = Process()
@@ -241,6 +247,11 @@ struct ServiceHelper {
 
         try task.run()
         task.waitUntilExit()
+
+        let deadline = Date().addingTimeInterval(30)
+        while isServiceLoaded(label: label), Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.25)
+        }
     }
 
     func restartService(label: String) throws {

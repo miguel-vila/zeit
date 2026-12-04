@@ -301,9 +301,17 @@ if [ "$INSTALL" = true ]; then
     TRACKER_LABEL="co.invariante.zeit"
     MENUBAR_LABEL="co.invariante.zeit.menubar"
 
+    # bootout returns while a running job is still exiting, such as a tracker
+    # tick in the middle of inference, and bootstrapping the label before the
+    # job leaves the domain fails with "Bootstrap failed: 5". launchd kills a
+    # job that has not exited after 20 seconds, so 30 is enough.
     echo "Stopping services..."
     for label in "$TRACKER_LABEL" "$MENUBAR_LABEL"; do
         launchctl bootout "$LAUNCHD_DOMAIN/$label" 2>/dev/null || true
+        for _ in $(seq 1 60); do
+            launchctl print "$LAUNCHD_DOMAIN/$label" >/dev/null 2>&1 || break
+            sleep 0.5
+        done
     done
 
     # Copy to /Applications
